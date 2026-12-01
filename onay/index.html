@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0D0C">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="ikon-192.png">
+<title>MAKAS — Onay</title>
+<style>
+  :root { --mur:#0E0D0C; --kag:#F2EDE4; --kir:#B3261E; --ekr:#E3412B; --kul:#8A847B; --kart:#1A1817; --cizgi:#2B2826; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; background:var(--mur); color:var(--kag); font: 16px/1.45 Georgia, "Times New Roman", serif; }
+  header { position: sticky; top:0; z-index:5; background:var(--mur); border-bottom:1px solid var(--cizgi);
+           padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:22px; margin:0; letter-spacing:.06em; }
+  header .alt { color:var(--kul); font-size:13px; flex:1; }
+  button { font: inherit; border:0; border-radius:10px; padding:10px 14px; background:var(--cizgi); color:var(--kag); cursor:pointer; }
+  button:active { transform: scale(.98); }
+  button.ana { background:var(--kir); color:#fff; font-weight:bold; }
+  button.kucuk { padding:7px 10px; font-size:14px; }
+  button:disabled { opacity:.45; }
+  main { padding: 12px 12px calc(env(safe-area-inset-bottom) + 40px); max-width: 760px; margin: 0 auto; }
+  .plan { background:var(--kart); border-radius:16px; padding:14px; margin-bottom:16px; border:1px solid var(--cizgi); }
+  .plan h2 { font-size:19px; margin:0 0 2px; }
+  .bilgi { color:var(--kul); font-size:13px; }
+  .sonuc { margin:8px 0 0; padding:8px 10px; border-left:3px solid var(--ekr); background:#231f1d; font-size:14px; border-radius:6px; }
+  .taslaklar { display:flex; gap:12px; overflow-x:auto; scroll-snap-type:x mandatory; padding:12px 2px 6px; }
+  .taslak { flex: 0 0 78%; max-width: 300px; scroll-snap-align:start; }
+  .taslak video { width:100%; aspect-ratio:9/16; background:#000; border-radius:12px; display:block; object-fit:cover; }
+  .taslak .kanca { font-size:15px; margin:8px 2px 8px; min-height:2.6em; }
+  .taslak button { width:100%; }
+  .dugmeler { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .bekle { color:var(--ekr); font-size:14px; margin-top:8px; }
+  .bos { text-align:center; color:var(--kul); padding:60px 20px; }
+  details summary { color:var(--kul); cursor:pointer; margin: 18px 4px 8px; }
+  .gecmis { font-size:14px; padding:8px 10px; border-bottom:1px solid var(--cizgi); }
+  dialog { background:var(--kart); color:var(--kag); border:1px solid var(--cizgi); border-radius:16px; width:min(94vw, 620px); padding:16px; }
+  dialog::backdrop { background: rgba(0,0,0,.7); }
+  label { display:block; font-size:13px; color:var(--kul); margin:10px 0 4px; }
+  textarea { width:100%; font: 15px/1.4 Georgia, serif; background:#0f0e0d; color:var(--kag); border:1px solid var(--cizgi); border-radius:8px; padding:8px; }
+  .hata { background:#3a1512; border:1px solid var(--kir); padding:12px; border-radius:10px; margin:12px 0; }
+  .ipucu { color:var(--kul); font-size:12px; margin-top:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MAKAS</h1>
+  <div class="alt" id="durum">Nora · onay</div>
+  <button class="kucuk" id="yenile" aria-label="Yenile">↻</button>
+</header>
+<main id="ana"><div class="bos">Yükleniyor…</div></main>
+
+<dialog id="metinD">
+  <form method="dialog" id="metinF">
+    <h2 style="margin:0 0 4px;font-size:18px">Metni düzenle</h2>
+    <div class="ipucu">Kaydedince bu metinle yeni bir taslak hazırlanır. Seçenekleri “ // ” ile ayır.</div>
+    <label>Kanca (her satır bir seçenek)</label><textarea id="mKanca" rows="3"></textarea>
+    <label>Ekran metinleri (her satır bir sahne)</label><textarea id="mEkran" rows="6"></textarea>
+    <label>Kapanış alt metni</label><textarea id="mAlt" rows="2"></textarea>
+    <div class="dugmeler" style="justify-content:flex-end">
+      <button value="iptal" type="submit">Vazgeç</button>
+      <button value="tamam" class="ana" type="submit">Kaydet ve yeni taslak</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const SUPA = "https://kyzskttmpssznvhzvbwy.supabase.co", ANON = "sb_publishable_lvOd4DlfKNIcytLFVn-mkA_afsAxoAW", SURUM = "1";
+const TABLO = "makas_onay";
+let KOD = "";
+try {
+  const m = location.hash.match(/k=([\w-]+)/);
+  if (m) { localStorage.setItem("makas_kod", m[1]); history.replaceState(null, "", location.pathname); }
+  KOD = localStorage.getItem("makas_kod") || "";
+} catch (e) { const m = location.hash.match(/k=([\w-]+)/); KOD = m ? m[1] : ""; }
+
+const $ = s => document.querySelector(s);
+const ana = $("#ana");
+function el(etiket, ozel = {}, ...cocuk) {
+  const e = document.createElement(etiket);
+  for (const [k, v] of Object.entries(ozel)) {
+    if (k === "on") for (const [o, f] of Object.entries(v)) e.addEventListener(o, f);
+    else if (k in e && k !== "list") e[k] = v; else e.setAttribute(k, v);
+  }
+  for (const c of cocuk.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+}
+function basliklar(ek = {}) {
+  const b = { apikey: ANON, "x-makas-kod": KOD, ...ek };
+  if (ANON.startsWith("eyJ")) b.Authorization = "Bearer " + ANON;
+  return b;
+}
+async function api(yol, secenek = {}) {
+  const r = await fetch(SUPA + "/rest/v1/" + yol, { ...secenek, headers: basliklar(secenek.headers || {}) });
+  if (!r.ok) throw new Error((await r.text()).slice(0, 200) || r.status);
+  return r.status === 204 ? null : r.json();
+}
+const tarih = t => { try { return new Date(t).toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" }); } catch (e) { return t; } };
+const saat = t => { try { return new Date(t).toLocaleString("tr-TR", { hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }); } catch (e) { return ""; } };
+
+let satirlar = null, yukleniyor = false;
+async function yukle() {
+  if (!KOD) {
+    ana.replaceChildren(el("div", { className: "hata" },
+      "Erişim kodu yok. Bu sayfayı MAKAS'taki QR koduyla açın (📥 Otomasyon → Takvim ve ayarlar → Telefondan onay)."));
+    return;
+  }
+  if (yukleniyor) return; yukleniyor = true;
+  $("#durum").textContent = "yenileniyor…";
+  try {
+    const yeni = await api(`${TABLO}?select=id,veri,durum,sonuc,guncelleme&order=id.desc`);
+    const degisti = JSON.stringify(yeni) !== JSON.stringify(satirlar);
+    satirlar = yeni;
+    if (degisti) ciz();
+    $("#durum").textContent = "güncel · " + new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  } catch (e) {
+    ana.replaceChildren(el("div", { className: "hata" }, "Bağlanılamadı: " + e.message,
+      el("div", { className: "ipucu" }, "İnternet bağlantısını kontrol edin. Sürüyorsa MAKAS'ta bağlantıyı yeniden kurun.")));
+    $("#durum").textContent = "bağlantı yok";
+  } finally { yukleniyor = false; }
+}
+
+async function karar(id, karar) {
+  karar.zaman = new Date().toISOString();
+  try {
+    await api(`${TABLO}?id=eq.${encodeURIComponent(id)}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ durum: "karar", karar })
+    });
+    const s = satirlar.find(x => x.id === id); if (s) s.durum = "karar";
+    ciz();
+  } catch (e) { alert("Gönderilemedi: " + e.message); }
+}
+
+function metinDuzenle(s) {
+  const m = s.veri.metin || { kanca: [], ekran: [], kapanis_alt: [] };
+  $("#mKanca").value = (m.kanca || []).join("\n");
+  $("#mEkran").value = (m.ekran || []).map(x => x.join(" // ")).join("\n");
+  $("#mAlt").value = (m.kapanis_alt || []).join("\n");
+  const d = $("#metinD");
+  d.onclose = () => {
+    if (d.returnValue !== "tamam") return;
+    const satir = t => t.split("\n").map(x => x.trim()).filter(Boolean);
+    karar(s.id, { eylem: "metin", kanca: satir($("#mKanca").value), ekran: satir($("#mEkran").value),
+                  kapanis_alt: satir($("#mAlt").value) });
+  };
+  d.showModal();
+}
+
+function planKarti(s) {
+  const v = s.veri || {};
+  const bekliyor = s.durum === "bekliyor";
+  const kart = el("section", { className: "plan" },
+    el("h2", {}, v.baslik || s.id),
+    el("div", { className: "bilgi" }, tarih(v.tarih), v.instagram ? " · " + v.instagram : ""),
+    s.sonuc ? el("div", { className: "sonuc" }, s.sonuc) : null);
+  if (!bekliyor) {
+    kart.append(el("div", { className: "bekle" }, "⏳ Karar gönderildi. MAKAS uyguluyor — program açıksa birkaç dakika, kapalıysa en geç yarım saat."));
+    return kart;
+  }
+  const t = el("div", { className: "taslaklar" });
+  for (const x of v.taslaklar || []) {
+    t.append(el("div", { className: "taslak" },
+      el("video", { src: x.video, poster: x.kapak || "", controls: true, playsInline: true, preload: "metadata" }),
+      el("div", { className: "kanca" }, x.kanca || "(kanca yok)"),
+      el("button", { className: "ana", on: { click: () => {
+        if (confirm(`#${x.no} onaylansın mı? Tam kalitede üretilir` + (v.instagram && v.instagram.startsWith("Onaylarsan") ? " ve Instagram sırasına girer." : ".")))
+          karar(s.id, { eylem: "onayla", no: x.no });
+      } } }, `✓ #${x.no} onayla`)));
+  }
+  kart.append(t,
+    el("div", { className: "dugmeler" },
+      el("button", { className: "kucuk", on: { click: () => karar(s.id, { eylem: "varyasyon" }) } }, "↻ Bir varyasyon daha"),
+      el("button", { className: "kucuk", on: { click: () => karar(s.id, { eylem: "baska" }) } }, "🔀 Başka görüntü"),
+      el("button", { className: "kucuk", on: { click: () => karar(s.id, { eylem: "yeniden_yaz" }) } }, "✍ Yeniden yazsın"),
+      el("button", { className: "kucuk", on: { click: () => metinDuzenle(s) } }, "✎ Metni düzenle"),
+      el("button", { className: "kucuk", on: { click: () => { if (confirm("Bu planın taslakları reddedilsin mi?")) karar(s.id, { eylem: "reddet" }); } } }, "✗ Reddet")));
+  if (v.not) kart.append(el("div", { className: "ipucu" }, v.not));
+  return kart;
+}
+
+function ciz() {
+  const acik = satirlar.filter(s => s.durum !== "uygulandi");
+  const biten = satirlar.filter(s => s.durum === "uygulandi");
+  const parca = [];
+  if (!acik.length) parca.push(el("div", { className: "bos" }, "Onay bekleyen taslak yok.", el("br"), "☕"));
+  for (const s of acik) parca.push(planKarti(s));
+  if (biten.length) {
+    parca.push(el("details", {}, el("summary", {}, `Son kararlar (${biten.length})`),
+      ...biten.map(s => el("div", { className: "gecmis" }, el("b", {}, (s.veri || {}).baslik || s.id), " · ",
+        tarih((s.veri || {}).tarih), el("br"), el("span", { className: "bilgi" }, s.sonuc || "", " ", saat(s.guncelleme))))));
+  }
+  ana.replaceChildren(...parca);
+  document.title = acik.filter(s => s.durum === "bekliyor").length ? `(${acik.length}) MAKAS — Onay` : "MAKAS — Onay";
+}
+
+$("#yenile").addEventListener("click", yukle);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) yukle(); });
+setInterval(() => {
+  const oynuyor = [...document.querySelectorAll("video")].some(v => !v.paused);
+  if (!document.hidden && !document.querySelector("dialog[open]") && !oynuyor) yukle();
+}, 60000);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+yukle();
+</script>
+</body>
+</html>
